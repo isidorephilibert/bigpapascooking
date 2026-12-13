@@ -6,12 +6,12 @@
 <title>Courses et menus</title>
 
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#2e7d5b">
+<meta name="theme-color" content="#d9483b">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Courses">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f6f1,#111613);--card:light-dark(#fff,#1b221e);--ink:light-dark(#1b231e,#e7eee9);--mute:light-dark(#66716a,#9ba69f);--line:light-dark(#dfe5e0,#2b3530);--vert:light-dark(#2e7d5b,#4fb487);--vertc:light-dark(#e2f1e9,#1d3a2c);--orange:light-dark(#d9702a,#f0954f);--rouge:light-dark(#c0392b,#ef7564);--head:#2e7d5b}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -201,6 +201,55 @@ nav button.on{color:var(--vert)}
   <button data-tab="calories"><svg viewBox="0 0 24 24"><path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5 .3 2 1.2 3 2.5 3-1-3 0-6 0-9z"/></svg>Calories</button>
 </nav>
 </div>
+<!-- Thème « chaleureux cuisine » -->
+<style id="theme-cuisine">
+:root{--bg:light-dark(#fbf4e8,#1c1713);--card:light-dark(#fffdf8,#28211b);--ink:light-dark(#3a2a1f,#f3e9dc);--mute:light-dark(#8a7766,#b5a594);--line:light-dark(#efe1cc,#3b3129);--vert:light-dark(#d9483b,#ef6a5b);--fonce:light-dark(#a8342a,#8f3128);--vertc:light-dark(#eef0dc,#2e3320);--olive:light-dark(#6b7a2e,#a9ba62);--orange:light-dark(#d9892a,#f0a94a);--rouge:light-dark(#b3261e,#ef7564);--head:#d9483b}
+h1,h2,h3,.rec b,.big,.pt{font-family:Fredoka,Nunito,system-ui,sans-serif}
+header{background-color:var(--head);background-image:linear-gradient(90deg,#ffffff18 50%,transparent 50%),linear-gradient(#ffffff18 50%,transparent 50%);background-size:26px 26px;border-radius:0 0 26px 26px;padding:18px 20px 16px;box-shadow:0 6px 18px #d9483b33}
+header h1{font-weight:600;letter-spacing:.3px}
+input,select,textarea{border-radius:16px;border-color:var(--line);background:var(--card)}
+input:focus,select:focus,textarea:focus{border-color:var(--olive)}
+.btn{border-radius:999px;box-shadow:0 4px 0 var(--fonce);transition:transform .1s,box-shadow .1s}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--fonce)}
+.btn2{border-radius:999px;border-color:var(--olive);color:var(--olive)}
+.btn2.danger{border-color:var(--rouge);color:var(--rouge)}
+h2.ray,h2.cat{font-size:18px;font-weight:600;color:var(--vert);margin-top:24px}
+.art,.rec,.jour{border:1px solid var(--line);border-radius:20px;box-shadow:0 3px 0 var(--line)}
+.case{border-radius:50%;border-color:var(--olive)}
+.art.ok{background:transparent;border-style:dashed;box-shadow:none}
+.art.ok .case{background:var(--olive);animation:pop .3s ease-out}
+@keyframes pop{40%{transform:scale(1.3)}}
+.art.auto{box-shadow:inset 5px 0 0 var(--olive),0 3px 0 var(--line)}
+.art.ok.auto{box-shadow:inset 5px 0 0 var(--olive)}
+.del{border-left-color:var(--line)}
+.rec b{font-weight:600;font-size:20px}
+.rec img{border-radius:16px}
+.chip{border-radius:999px;border-color:var(--line)}
+.chip.on{background:var(--olive);border-color:var(--olive)}
+.chip.gerer{border-color:var(--olive);color:var(--olive)}
+.jour h3{font-weight:600;font-size:20px}
+.slot{border-radius:16px}
+.slot.pl{background:var(--vertc)}
+.slot .mo{color:var(--olive)}
+.slot.vd{border-color:var(--line)}
+.cal .bar{background:var(--line);border-radius:999px}
+.cal .bar i{background:var(--olive);border-radius:999px}
+.cal .bar i.haut{background:var(--vert)}
+.big{color:var(--vert);font-weight:600}
+nav{border-top:1px solid var(--line);box-shadow:0 -6px 20px #3a2a1f14}
+nav button.on{color:var(--vert)}
+nav svg{width:54px;height:32px;padding:3px 14px;border-radius:999px;transition:background .2s}
+nav button.on svg{background:light-dark(#fde2dd,#4a2420)}
+.feuille{border-radius:28px 28px 0 0}
+.feuille h2{font-weight:600}
+.fiche .photo{border-radius:22px}
+.fiche ul{border:1px solid var(--line);border-radius:18px}
+.fiche h3{color:var(--olive);font-weight:600}
+.fiche ol li::before{background:var(--vert)}
+.catl button{border-radius:14px;border-color:var(--line)}
+.pers button{border-color:var(--olive);color:var(--olive)}
+#ecran-connexion h1{color:var(--vert);font-weight:600}
+</style>
 <div class="voile" id="voile" hidden><div class="feuille" id="feuille"></div></div>
 <div id="toast" hidden></div>
 
