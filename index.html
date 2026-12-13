@@ -104,6 +104,8 @@ ul.lst{list-style:none;margin:0;padding:0}
 .rec{display:block;width:100%;text-align:left;margin-bottom:10px;padding:14px 16px;border:0;border-radius:14px;background:var(--card);box-shadow:0 1px 3px #0000001a}
 .rec b{display:block;font-size:19px}
 .rec span{display:block;color:var(--mute);font-size:14px}
+.rec.ph{display:flex;gap:14px;align-items:center}
+.rec img{flex:none;width:76px;height:76px;border-radius:12px;object-fit:cover;background:var(--line)}
 .kc{color:var(--orange);font-weight:700}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;margin:0 -2px 6px;scrollbar-width:none}
 .chip{flex:none;min-height:44px;padding:0 16px;border-radius:22px;border:2px solid var(--line);background:var(--card);font-weight:700;font-size:15px}
@@ -115,6 +117,11 @@ ul.lst{list-style:none;margin:0;padding:0}
 .catl button:disabled{opacity:.3}
 .catl .sup{color:var(--rouge);font-size:15px}
 textarea{min-height:180px;line-height:1.5;resize:vertical}
+.fiche .photo{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:16px;background:var(--line);margin-bottom:10px}
+.fiche .actions-photo{display:flex;gap:8px;margin-bottom:16px}
+.fiche .actions-photo>*{flex:1}
+.fiche label.btn2{display:grid;place-items:center;cursor:pointer}
+.fiche label.btn2 input{display:none}
 .fiche .meta{color:var(--mute);margin:-8px 0 16px}
 .fiche h3{font-size:16px;color:var(--vert);margin:18px 0 8px}
 .fiche ul{margin:0;padding:0;list-style:none;background:var(--card);border-radius:14px}

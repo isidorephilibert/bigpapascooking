@@ -11,7 +11,7 @@
 import { auth, db } from "./firebase.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, writeBatch }
+import { collection, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, writeBatch }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 /* ===================== 1. Réglages ===================== */
@@ -39,6 +39,8 @@ const saveLocal = () => { try { localStorage.setItem(LOCAL, JSON.stringify(L)); 
 const ref = (collec, id) => doc(db, collec, id);
 const reglagesRef = doc(db, "reglages", "foyer");
 const sansId = ({ id, ...reste }) => reste;
+// On n'affiche une image que si c'est bien une image (sécurité)
+const image = (u) => (typeof u === "string" && u.startsWith("data:image/") ? u : "");
 
 // Petit message en bas de l'écran si un enregistrement échoue
 function signaler(erreur) {
@@ -182,7 +184,7 @@ function rCourses() {
   $("b-vider").hidden = !S.articles.some((a) => a.coche);
 }
 
-const carte = (r, act) => `<button class="rec" data-act="${act}" data-id="${esc(r.id)}"><b>${esc(r.nom)}</b><span>${esc(r.portions)} portions${r.kcal ? ` · <span class="kc" style="display:inline">${fmt(r.kcal)} kcal</span> par portion` : ""}</span><span>${esc((r.ingr || []).map((i) => i.nom).filter(Boolean).join(", "))}</span></button>`;
+const carte = (r, act) => `<button class="rec${image(r.mini) ? " ph" : ""}" data-act="${act}" data-id="${esc(r.id)}">${image(r.mini) ? `<img src="${esc(r.mini)}" alt="">` : ""}<div><b>${esc(r.nom)}</b><span>${esc(r.portions)} portions${r.kcal ? ` · <span class="kc" style="display:inline">${fmt(r.kcal)} kcal</span> par portion` : ""}</span><span>${esc((r.ingr || []).map((i) => i.nom).filter(Boolean).join(", "))}</span></div></button>`;
 const catDe = (r) => (S.categories.includes(r.categorie) ? r.categorie : "Autre");
 function parCategorie(liste, act) {
   return S.categories.map((c) => {
@@ -258,12 +260,19 @@ const opts = (liste, sel) => liste.map((x) => `<option${x === sel ? " selected" 
 const ligneIng = (i) => `<div class="ing"><input class="n" placeholder="Ingrédient" value="${esc(i.nom)}"><input type="number" inputmode="decimal" step="any" placeholder="Qté" value="${esc(i.q)}"><select>${opts(UNITES, i.u)}</select><select class="r">${opts(RAYONS, i.rayon)}</select><button type="button" data-act="ing-suppr" aria-label="Retirer l'ingrédient">✕</button></div>`;
 
 // Fiche de lecture d'une recette
-function voir(id) {
+function voir(id, grandeLocale = null) {
   const r = S.recettes.find((x) => x.id === id);
   if (!r) return;
+  const mini = image(r.mini);
   const etapes = (r.prep || "").split("\n").map((l) => l.replace(/^\s*(\d+[.)]|[-•])\s*/, "").trim()).filter(Boolean);
   const ingr = r.ingr || [];
-  ouvrir(`<div class="fiche"><h2>${esc(r.nom)}</h2>
+  ouvrir(`<div class="fiche">
+  ${mini || grandeLocale ? `<img class="photo" id="f-photo" src="${esc(grandeLocale || mini)}" alt="Photo de ${esc(r.nom)}">` : ""}
+  <div class="actions-photo">
+    <label class="btn2">${mini ? "Changer la photo" : "Ajouter une photo"}<input type="file" accept="image/*" id="f-fichier" data-id="${esc(r.id)}"></label>
+    ${mini ? `<button class="btn2 danger" data-act="photo-suppr" data-id="${esc(r.id)}">Retirer</button>` : ""}
+  </div>
+  <h2>${esc(r.nom)}</h2>
   <p class="meta">${esc(catDe(r))} · ${esc(r.portions)} portions${r.kcal ? ` · <span class="kc">${fmt(r.kcal)} kcal</span> par portion` : ""}</p>
   <h3>Ingrédients</h3>
   ${ingr.length ? `<ul>${ingr.map((i) => `<li>${esc(i.nom)}<span>${esc(joli(...base(+i.q || 0, i.u)))}</span></li>`).join("")}</ul>` : '<p class="note">Aucun ingrédient.</p>'}
@@ -271,6 +280,58 @@ function voir(id) {
   ${etapes.length ? `<ol>${etapes.map((e) => `<li><span style="color:inherit;white-space:normal">${esc(e)}</span></li>`).join("")}</ol>` : '<p class="note">Pas encore d\'instructions : touche Modifier pour les ajouter.</p>'}
   <button class="btn" data-act="rec-modif" data-id="${esc(r.id)}" style="margin-top:20px">Modifier</button>
   <button class="btn2" data-act="fermer" style="margin-top:10px;border:0">Fermer</button></div>`);
+  // La grande photo est rangée à part : on ne la télécharge qu'à l'ouverture de la fiche
+  if (mini && !grandeLocale) {
+    getDoc(ref("photos", id)).then((d) => {
+      const grande = d.exists() && image(d.data().img);
+      if (grande && $("f-photo")) $("f-photo").src = grande;
+    }).catch(console.error);
+  }
+}
+
+/* ---------- Photos ---------- */
+// Réduit une photo : côté le plus long = taille, en JPEG (carre = miniature recadrée)
+function reduire(fichier, taille, qualite, carre = false) {
+  return new Promise((ok, ko) => {
+    const img = new Image();
+    const url = URL.createObjectURL(fichier);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const w = img.naturalWidth, h = img.naturalHeight;
+      const c = document.createElement("canvas");
+      if (carre) {
+        const cote = Math.min(w, h);
+        c.width = c.height = taille;
+        c.getContext("2d").drawImage(img, (w - cote) / 2, (h - cote) / 2, cote, cote, 0, 0, taille, taille);
+      } else {
+        const k = Math.min(1, taille / Math.max(w, h));
+        c.width = Math.round(w * k);
+        c.height = Math.round(h * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      }
+      let q = qualite, data = c.toDataURL("image/jpeg", q);
+      while (data.length > 900000 && q > 0.3) { q -= 0.1; data = c.toDataURL("image/jpeg", q); } // reste sous la limite de 1 Mo
+      ok(data);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error("image illisible")); };
+    img.src = url;
+  });
+}
+async function ajouterPhoto(id, fichier) {
+  const label = document.querySelector(".actions-photo label");
+  if (label) label.firstChild.textContent = "Envoi…";
+  try {
+    const [grande, mini] = await Promise.all([reduire(fichier, 1000, 0.75), reduire(fichier, 240, 0.7, true)]);
+    const lot = writeBatch(db);
+    lot.set(ref("photos", id), { img: grande });
+    lot.update(ref("recettes", id), { mini });
+    lot.commit().catch(signaler);
+    // on réaffiche la fiche avec la nouvelle photo (la base mettra la miniature à jour)
+    setTimeout(() => voir(id, grande), 50);
+  } catch (e) {
+    signaler(e);
+    if (label) label.firstChild.textContent = "Ajouter une photo";
+  }
 }
 
 // Formulaire de création / modification
@@ -311,6 +372,8 @@ function enregistrer() {
     return { nom: n.value.trim(), q: q.value === "" ? "" : +q.value, u: u.value, rayon: ry.value };
   }).filter((i) => i.nom);
   const r = { nom, categorie: cat, prep: $("e-prep").value.trim(), portions: Math.max(1, +$("e-por").value || 1), kcal: $("e-kc").value === "" ? "" : +$("e-kc").value, ingr };
+  const ancienne = S.recettes.find((x) => x.id === edition);
+  if (ancienne && ancienne.mini) r.mini = ancienne.mini; // garder la miniature
   lot.set(ref("recettes", edition || uid()), r);
   lot.commit().catch(signaler);
   fermer();
@@ -423,11 +486,19 @@ document.addEventListener("click", (ev) => {
   else if (act === "rec-suppr") confirmer(b, () => {
     const lot = writeBatch(db);
     lot.delete(ref("recettes", edition));
+    lot.delete(ref("photos", edition));
     S.menu.filter((e) => e.rid === edition).forEach((e) => lot.delete(ref("menu", e.id)));
     lot.commit().catch(signaler);
     fermer();
   });
   else if (act === "fermer") fermer();
+  else if (act === "photo-suppr") confirmer(b, () => {
+    const lot = writeBatch(db);
+    lot.delete(ref("photos", id));
+    lot.update(ref("recettes", id), { mini: "" });
+    lot.commit().catch(signaler);
+    fermer();
+  }, "Sûr ?");
 
   // --- Catégories ---
   else if (act === "cats") gererCats();
@@ -494,6 +565,7 @@ document.addEventListener("change", (ev) => {
     $("e-newcat-l").hidden = t.value !== "__new";
     if (t.value === "__new") $("e-newcat").focus();
   }
+  if (t.id === "f-fichier" && t.files && t.files[0]) { ajouterPhoto(t.dataset.id, t.files[0]); return; }
   if (t.id === "repere") { L.repere = t.value; saveLocal(); rendre(); }
 });
 document.addEventListener("keydown", (ev) => {
@@ -502,6 +574,40 @@ document.addEventListener("keydown", (ev) => {
     document.querySelector("[data-act=cat-ajout]").click();
   }
 });
+
+// Tirer vers le bas pour actualiser : l'iPhone ne le fait pas dans une app installée,
+// alors on le programme nous-mêmes (seulement quand l'app est ouverte depuis l'écran d'accueil).
+const installee = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+if (installee) {
+  const ind = document.createElement("div");
+  ind.style.cssText = "position:fixed;left:50%;top:0;z-index:30;transform:translate(-50%,-70px);padding:12px 20px;border-radius:0 0 16px 16px;background:#1f5a40;color:#fff;font-weight:800;font-size:15px;transition:transform .15s";
+  document.body.append(ind);
+  const cacher = () => { ind.style.transition = "transform .15s"; ind.style.transform = "translate(-50%,-70px)"; };
+  let depart = null, distance = 0;
+  addEventListener("touchstart", (e) => {
+    // on ne démarre que si on est tout en haut de la page et qu'aucune fenêtre n'est ouverte
+    depart = window.scrollY <= 0 && $("voile").hidden ? e.touches[0].clientY : null;
+    distance = 0;
+  }, { passive: true });
+  addEventListener("touchmove", (e) => {
+    if (depart === null) return;
+    distance = e.touches[0].clientY - depart;
+    if (distance <= 0) { cacher(); return; }
+    ind.style.transition = "none";
+    ind.style.transform = `translate(-50%,${Math.min(distance / 2, 70) - 70}px)`;
+    ind.textContent = distance > 140 ? "Relâche pour actualiser" : "Tire pour actualiser";
+  }, { passive: true });
+  addEventListener("touchend", () => {
+    if (depart === null) return;
+    if (distance > 140) {
+      ind.style.transition = "transform .15s";
+      ind.style.transform = "translate(-50%,0)";
+      ind.textContent = "Actualisation…";
+      location.reload();
+    } else cacher();
+    depart = null;
+  });
+}
 
 // Rend l'app installable et utilisable sans réseau
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
