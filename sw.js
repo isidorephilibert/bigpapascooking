@@ -2,7 +2,7 @@
 // pour qu'elle s'ouvre même sans réseau au magasin.
 // Quand tu modifies un fichier, change le numéro de version ci-dessous (v1 → v2…).
 
-const CACHE = "courses-v3";
+const CACHE = "courses-v4";
 const FICHIERS = [
   "./",
   "./index.html",
@@ -52,7 +52,8 @@ self.addEventListener("fetch", (e) => {
   // la copie seulement si le réseau ne répond pas.
   if (url.origin === self.location.origin) {
     e.respondWith(
-      fetch(requete)
+      // « no-cache » : on demande toujours à GitHub s'il y a une version plus récente
+      fetch(requete.url, { cache: "no-cache" })
         .then((reponse) => {
           const clone = reponse.clone();
           caches.open(CACHE).then((c) => c.put(requete, clone));
