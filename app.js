@@ -184,14 +184,25 @@ function rCourses() {
   $("b-vider").hidden = !S.articles.some((a) => a.coche);
 }
 
-const carte = (r, act) => `<button class="rec${image(r.mini) ? " ph" : ""}" data-act="${act}" data-id="${esc(r.id)}">${image(r.mini) ? `<img src="${esc(r.mini)}" alt="">` : ""}<div><b>${esc(r.nom)}</b><span>${esc(r.portions)} portions${r.kcal ? ` · <span class="kc" style="display:inline">${fmt(r.kcal)} kcal</span> par portion` : ""}</span><span>${esc((r.ingr || []).map((i) => i.nom).filter(Boolean).join(", "))}</span></div></button>`;
+// Couleur de fond d'une recette sans photo (toujours la même pour une recette donnée)
+const TEINTES = ["#f4c9b8", "#dfe3bf", "#f6dca8", "#ead2c2", "#cfdcc4"];
+const teinte = (nom) => TEINTES[[...String(nom || "")].reduce((t, c) => t + c.charCodeAt(0), 0) % TEINTES.length];
+const initiale = (r) => esc((r.nom || "?").trim().charAt(0).toUpperCase());
+const vignette = (r) => image(r.mini)
+  ? `<img src="${esc(r.mini)}" alt="" loading="lazy">`
+  : `<span class="sans-photo" style="--t:${teinte(r.nom)}"><span>${initiale(r)}</span></span>`;
+// Une carte de la grille : photo en haut, nom, portions
+const carte = (r, act) => `<button class="tuile" data-act="${act}" data-id="${esc(r.id)}"><span class="vg">${vignette(r)}</span><span class="tx"><b>${esc(r.nom)}</b><small>${esc(r.portions)} pers.${r.kcal ? ` · ${fmt(r.kcal)} kcal` : ""}</small></span></button>`;
 const catDe = (r) => (S.categories.includes(r.categorie) ? r.categorie : "Autre");
+const trier = (liste) => [...liste].sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+const sansAccent = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 function parCategorie(liste, act) {
   return S.categories.map((c) => {
-    const rs = liste.filter((r) => catDe(r) === c).sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
-    return rs.length ? `<h2 class="cat">${esc(c)}</h2>` + rs.map((r) => carte(r, act)).join("") : "";
+    const rs = trier(liste.filter((r) => catDe(r) === c));
+    return rs.length ? `<h2 class="cat">${esc(c)}</h2><div class="grille">${rs.map((r) => carte(r, act)).join("")}</div>` : "";
   }).join("");
 }
+let recherche = ""; // ce qui est tapé dans la barre de recherche
 function rRecettes() {
   $("sous").textContent = S.recettes.length + " recette" + (S.recettes.length > 1 ? "s" : "");
   const cats = S.categories.filter((c) => S.recettes.some((r) => catDe(r) === c));
@@ -202,9 +213,13 @@ function rRecettes() {
     $("recs").innerHTML = '<p class="vide">Aucune recette pour l\'instant.</p><button class="btn2" data-act="exemples">Ajouter 4 recettes d\'exemple</button>';
     return;
   }
-  $("recs").innerHTML = L.filtre === "Toutes"
-    ? parCategorie(S.recettes, "rec-voir")
-    : S.recettes.filter((r) => catDe(r) === L.filtre).sort((a, b) => a.nom.localeCompare(b.nom, "fr")).map((r) => carte(r, "rec-voir")).join("");
+  // 1. la catégorie choisie, 2. la recherche (dans le nom et dans les ingrédients, sans tenir compte des accents)
+  const q = sansAccent(recherche.trim());
+  let rs = S.recettes.filter((r) => L.filtre === "Toutes" || catDe(r) === L.filtre);
+  if (q) rs = rs.filter((r) => sansAccent(r.nom).includes(q) || (r.ingr || []).some((i) => sansAccent(i.nom).includes(q)));
+  $("recs").innerHTML = rs.length
+    ? `<div class="grille">${trier(rs).map((r) => carte(r, "rec-voir")).join("")}</div>`
+    : `<p class="vide">Aucune recette ne correspond${q ? ` à « ${esc(recherche.trim())} »` : ""}${L.filtre !== "Toutes" ? ` dans ${esc(L.filtre)}` : ""}.</p>`;
 }
 
 function rMenu() {
@@ -255,31 +270,52 @@ function majEcran() {
 /* ===================== 6. Fenêtres du bas ===================== */
 let rafraichir = null; // fenêtre à redessiner quand la base change (catégories, choix du menu)
 const ouvrir = (html, redessiner = null) => { rafraichir = redessiner; $("feuille").innerHTML = html; $("voile").hidden = false; };
-const fermer = () => { rafraichir = null; $("voile").hidden = true; $("feuille").innerHTML = ""; };
+const fermer = () => { rafraichir = null; fiche = null; $("voile").hidden = true; $("feuille").innerHTML = ""; };
 const opts = (liste, sel) => liste.map((x) => `<option${x === sel ? " selected" : ""}>${esc(x)}</option>`).join("");
 const ligneIng = (i) => `<div class="ing"><input class="n" placeholder="Ingrédient" value="${esc(i.nom)}"><input type="number" inputmode="decimal" step="any" placeholder="Qté" value="${esc(i.q)}"><select>${opts(UNITES, i.u)}</select><select class="r">${opts(RAYONS, i.rayon)}</select><button type="button" data-act="ing-suppr" aria-label="Retirer l'ingrédient">✕</button></div>`;
 
 // Fiche de lecture d'une recette
+let fiche = null; // { id, pers, ouvert } : réglages de la fiche ouverte
+const ICONE_PHOTO = '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+function listeIngr(r) {
+  const f = fiche.pers / (+r.portions || 1); // recette pour 4, lue pour 2 → moitié
+  const ingr = r.ingr || [];
+  return ingr.length
+    ? ingr.map((i) => { const q = joli(...base((+i.q || 0) * f, i.u)); return `<li>${q ? `<span class="q">${esc(q)}</span> ` : ""}${esc(i.nom)}</li>`; }).join("")
+    : '<li class="note">Aucun ingrédient.</li>';
+}
 function voir(id, grandeLocale = null) {
   const r = S.recettes.find((x) => x.id === id);
   if (!r) return;
+  if (!fiche || fiche.id !== id) fiche = { id, pers: +r.portions || 1, ouvert: true };
   const mini = image(r.mini);
   const etapes = (r.prep || "").split("\n").map((l) => l.replace(/^\s*(\d+[.)]|[-•])\s*/, "").trim()).filter(Boolean);
-  const ingr = r.ingr || [];
+  const nbIngr = (r.ingr || []).length;
   ouvrir(`<div class="fiche">
-  ${mini || grandeLocale ? `<img class="photo" id="f-photo" src="${esc(grandeLocale || mini)}" alt="Photo de ${esc(r.nom)}">` : ""}
-  <div class="actions-photo">
-    <label class="btn2">${mini ? "Changer la photo" : "Ajouter une photo"}<input type="file" accept="image/*" id="f-fichier" data-id="${esc(r.id)}"></label>
-    ${mini ? `<button class="btn2 danger" data-act="photo-suppr" data-id="${esc(r.id)}">Retirer</button>` : ""}
+  <div class="haut">
+    ${mini || grandeLocale
+      ? `<img class="photo" id="f-photo" src="${esc(grandeLocale || mini)}" alt="Photo de ${esc(r.nom)}">`
+      : `<div class="photo sans-photo" style="--t:${teinte(r.nom)}"><span>${initiale(r)}</span></div>`}
+    <button class="rond fermer-x" data-act="fermer" aria-label="Fermer">✕</button>
+    <label class="rond photo-btn">${ICONE_PHOTO}<span>${mini ? "Changer" : "Ajouter une photo"}</span><input type="file" accept="image/*" id="f-fichier" data-id="${esc(r.id)}"></label>
   </div>
-  <h2>${esc(r.nom)}</h2>
-  <p class="meta">${esc(catDe(r))} · ${esc(r.portions)} portions${r.kcal ? ` · <span class="kc">${fmt(r.kcal)} kcal</span> par portion` : ""}</p>
-  <h3>Ingrédients</h3>
-  ${ingr.length ? `<ul>${ingr.map((i) => `<li>${esc(i.nom)}<span>${esc(joli(...base(+i.q || 0, i.u)))}</span></li>`).join("")}</ul>` : '<p class="note">Aucun ingrédient.</p>'}
-  <h3>Préparation</h3>
+  <h2 class="titre-fiche">${esc(r.nom)}</h2>
+  <p class="meta"><span class="pastille">${esc(catDe(r))}</span><span>${esc(r.portions)} portions</span>${r.kcal ? `<span class="kc">${fmt(r.kcal)} kcal / portion</span>` : ""}</p>
+  ${r.pres ? `<p class="pres">${esc(r.pres)}</p>` : ""}
+  <div class="actions">
+    <button class="btn" data-act="rec-modif" data-id="${esc(r.id)}">Modifier</button>
+    ${mini ? `<button class="btn2 danger" data-act="photo-suppr" data-id="${esc(r.id)}">Retirer la photo</button>` : ""}
+  </div>
+  <section class="bloc${fiche.ouvert ? " ouvert" : ""}" id="f-ingr">
+    <div class="bloc-tete">
+      <button class="bloc-titre" data-act="ingr-plier" aria-expanded="${fiche.ouvert}"><span class="chevron"></span>Ingrédients <small>(${nbIngr})</small></button>
+      <div class="pers mini"><button data-act="f-moins" aria-label="Moins de personnes">−</button><span id="f-pers">${fiche.pers} pers.</span><button data-act="f-plus" aria-label="Plus de personnes">+</button></div>
+    </div>
+    <ul id="f-liste">${listeIngr(r)}</ul>
+  </section>
+  <h3 class="etapes-titre">Préparation</h3>
   ${etapes.length ? `<ol>${etapes.map((e) => `<li><span style="color:inherit;white-space:normal">${esc(e)}</span></li>`).join("")}</ol>` : '<p class="note">Pas encore d\'instructions : touche Modifier pour les ajouter.</p>'}
-  <button class="btn" data-act="rec-modif" data-id="${esc(r.id)}" style="margin-top:20px">Modifier</button>
-  <button class="btn2" data-act="fermer" style="margin-top:10px;border:0">Fermer</button></div>`);
+  <button class="btn2" data-act="fermer" style="margin-top:18px;border:0">Fermer</button></div>`);
   // La grande photo est rangée à part : on ne la télécharge qu'à l'ouverture de la fiche
   if (mini && !grandeLocale) {
     getDoc(ref("photos", id)).then((d) => {
@@ -290,8 +326,8 @@ function voir(id, grandeLocale = null) {
 }
 
 /* ---------- Photos ---------- */
-// Réduit une photo : côté le plus long = taille, en JPEG (carre = miniature recadrée)
-function reduire(fichier, taille, qualite, carre = false) {
+// Réduit une photo : côté le plus long = taille, en JPEG (recadrer = miniature recadrée en 4:3)
+function reduire(fichier, taille, qualite, recadrer = false) {
   return new Promise((ok, ko) => {
     const img = new Image();
     const url = URL.createObjectURL(fichier);
@@ -299,10 +335,12 @@ function reduire(fichier, taille, qualite, carre = false) {
       URL.revokeObjectURL(url);
       const w = img.naturalWidth, h = img.naturalHeight;
       const c = document.createElement("canvas");
-      if (carre) {
-        const cote = Math.min(w, h);
-        c.width = c.height = taille;
-        c.getContext("2d").drawImage(img, (w - cote) / 2, (h - cote) / 2, cote, cote, 0, 0, taille, taille);
+      if (recadrer) {
+        let sw = w, sh = w * 3 / 4;
+        if (sh > h) { sh = h; sw = h * 4 / 3; }
+        c.width = taille;
+        c.height = Math.round(taille * 3 / 4);
+        c.getContext("2d").drawImage(img, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, c.width, c.height);
       } else {
         const k = Math.min(1, taille / Math.max(w, h));
         c.width = Math.round(w * k);
@@ -318,10 +356,10 @@ function reduire(fichier, taille, qualite, carre = false) {
   });
 }
 async function ajouterPhoto(id, fichier) {
-  const label = document.querySelector(".actions-photo label");
-  if (label) label.firstChild.textContent = "Envoi…";
+  const label = document.querySelector(".photo-btn span");
+  if (label) label.textContent = "Envoi…";
   try {
-    const [grande, mini] = await Promise.all([reduire(fichier, 1000, 0.75), reduire(fichier, 240, 0.7, true)]);
+    const [grande, mini] = await Promise.all([reduire(fichier, 1000, 0.75), reduire(fichier, 480, 0.72, true)]);
     const lot = writeBatch(db);
     lot.set(ref("photos", id), { img: grande });
     lot.update(ref("recettes", id), { mini });
@@ -330,19 +368,20 @@ async function ajouterPhoto(id, fichier) {
     setTimeout(() => voir(id, grande), 50);
   } catch (e) {
     signaler(e);
-    if (label) label.firstChild.textContent = "Ajouter une photo";
+    if (label) label.textContent = "Ajouter une photo";
   }
 }
 
 // Formulaire de création / modification
 let edition = null;
 function editer(id) {
-  const r = S.recettes.find((x) => x.id === id) || { id: null, nom: "", categorie: L.filtre !== "Toutes" ? L.filtre : "Autre", portions: 4, kcal: "", prep: "", ingr: [{ q: "", u: "g", nom: "", rayon: RAYONS[0] }] };
+  const r = S.recettes.find((x) => x.id === id) || { id: null, nom: "", categorie: L.filtre !== "Toutes" ? L.filtre : "Autre", portions: 4, kcal: "", pres: "", prep: "", ingr: [{ q: "", u: "g", nom: "", rayon: RAYONS[0] }] };
   edition = r.id;
   ouvrir(`<h2>${r.id ? "Modifier la recette" : "Nouvelle recette"}</h2>
   <label class="champ">Nom<input id="e-nom" value="${esc(r.nom)}"></label>
   <label class="champ">Catégorie<select id="e-cat">${opts(S.categories, catDe(r))}<option value="__new">+ Nouvelle catégorie…</option></select></label>
   <label class="champ" id="e-newcat-l" hidden>Nom de la nouvelle catégorie<input id="e-newcat" placeholder="ex. : Tartes salées"></label>
+  <label class="champ">Présentation <span class="note" style="display:inline;margin:0">(2 ou 3 phrases, facultatif)</span><textarea id="e-pres" style="min-height:96px" placeholder="Ex. : Le plat du dimanche, fondant et doré, qui plaît à tout le monde.">${esc(r.pres || "")}</textarea></label>
   <div class="row2"><label class="champ">Portions<input id="e-por" type="number" inputmode="numeric" min="1" value="${esc(r.portions)}"></label><label class="champ">kcal par portion<input id="e-kc" type="number" inputmode="numeric" placeholder="facultatif" value="${esc(r.kcal)}"></label></div>
   <p class="champ" style="margin-bottom:6px">Ingrédients</p><div id="e-ing">${(r.ingr || []).map(ligneIng).join("")}</div>
   <button class="btn2" data-act="ing-plus" style="margin-bottom:16px">+ Ingrédient</button>
@@ -371,7 +410,7 @@ function enregistrer() {
     const [u, ry] = d.querySelectorAll("select");
     return { nom: n.value.trim(), q: q.value === "" ? "" : +q.value, u: u.value, rayon: ry.value };
   }).filter((i) => i.nom);
-  const r = { nom, categorie: cat, prep: $("e-prep").value.trim(), portions: Math.max(1, +$("e-por").value || 1), kcal: $("e-kc").value === "" ? "" : +$("e-kc").value, ingr };
+  const r = { nom, categorie: cat, pres: $("e-pres").value.trim(), prep: $("e-prep").value.trim(), portions: Math.max(1, +$("e-por").value || 1), kcal: $("e-kc").value === "" ? "" : +$("e-kc").value, ingr };
   const ancienne = S.recettes.find((x) => x.id === edition);
   if (ancienne && ancienne.mini) r.mini = ancienne.mini; // garder la miniature
   lot.set(ref("recettes", edition || uid()), r);
@@ -435,9 +474,9 @@ function confirmer(b, action, label) {
 function ajouterExemples() {
   const ing = (q, u, nom, rayon) => ({ q, u, nom, rayon });
   const ex = [
-    { nom: "Gratin dauphinois", categorie: "Gratins et plats au four", portions: 4, kcal: 450, ingr: [ing(1, "kg", "pommes de terre", "Fruits et légumes"), ing(50, "cl", "crème liquide", "Frais (crèmerie, fromage)"), ing(1, "pièce", "gousse d'ail", "Fruits et légumes"), ing(50, "g", "gruyère râpé", "Frais (crèmerie, fromage)")], prep: "Préchauffer le four à 180 °C.\nÉplucher les pommes de terre et les couper en fines rondelles.\nFrotter le plat avec la gousse d'ail coupée en deux.\nDisposer les rondelles en couches, saler et poivrer.\nVerser la crème, parsemer de gruyère.\nEnfourner 1 h 15, jusqu'à ce que le dessus soit doré." },
+    { nom: "Gratin dauphinois", categorie: "Gratins et plats au four", portions: 4, kcal: 450, pres: "Le grand classique du dimanche : des pommes de terre fondantes, cuites lentement dans la crème, sous une croûte dorée.", ingr: [ing(1, "kg", "pommes de terre", "Fruits et légumes"), ing(50, "cl", "crème liquide", "Frais (crèmerie, fromage)"), ing(1, "pièce", "gousse d'ail", "Fruits et légumes"), ing(50, "g", "gruyère râpé", "Frais (crèmerie, fromage)")], prep: "Préchauffer le four à 180 °C.\nÉplucher les pommes de terre et les couper en fines rondelles.\nFrotter le plat avec la gousse d'ail coupée en deux.\nDisposer les rondelles en couches, saler et poivrer.\nVerser la crème, parsemer de gruyère.\nEnfourner 1 h 15, jusqu'à ce que le dessus soit doré." },
     { nom: "Pâtes au pesto et tomates cerises", categorie: "Pâtes et riz", portions: 2, kcal: 620, ingr: [ing(250, "g", "pâtes", "Épicerie salée"), ing(1, "boîte", "pesto", "Épicerie salée"), ing(250, "g", "tomates cerises", "Fruits et légumes"), ing(30, "g", "parmesan", "Frais (crèmerie, fromage)")], prep: "" },
-    { nom: "Soupe de légumes", categorie: "Soupes", portions: 4, kcal: 180, ingr: [ing(500, "g", "carottes", "Fruits et légumes"), ing(2, "pièce", "poireaux", "Fruits et légumes"), ing(500, "g", "pommes de terre", "Fruits et légumes"), ing(1, "pièce", "bouillon cube", "Épicerie salée")], prep: "Éplucher et couper tous les légumes en morceaux.\nLes mettre dans une grande casserole avec le bouillon cube et 1,5 L d'eau.\nLaisser cuire 30 minutes à feu moyen.\nMixer, rectifier l'assaisonnement." },
+    { nom: "Soupe de légumes", categorie: "Soupes", portions: 4, kcal: 180, pres: "La soupe du soir qui réchauffe, avec les légumes du moment. Se garde trois jours au frigo.", ingr: [ing(500, "g", "carottes", "Fruits et légumes"), ing(2, "pièce", "poireaux", "Fruits et légumes"), ing(500, "g", "pommes de terre", "Fruits et légumes"), ing(1, "pièce", "bouillon cube", "Épicerie salée")], prep: "Éplucher et couper tous les légumes en morceaux.\nLes mettre dans une grande casserole avec le bouillon cube et 1,5 L d'eau.\nLaisser cuire 30 minutes à feu moyen.\nMixer, rectifier l'assaisonnement." },
     { nom: "Poulet rôti et haricots verts", categorie: "Viandes", portions: 4, kcal: 520, ingr: [ing(1, "pièce", "poulet fermier", "Boucherie et poisson"), ing(600, "g", "haricots verts", "Surgelés"), ing(30, "g", "beurre", "Frais (crèmerie, fromage)")], prep: "" }
   ];
   const lot = writeBatch(db);
@@ -478,6 +517,16 @@ document.addEventListener("click", (ev) => {
   else if (act === "rec-new") editer(null);
   else if (act === "rec-voir") voir(id);
   else if (act === "rec-modif") editer(id);
+  else if (act === "ingr-plier") {
+    fiche.ouvert = !fiche.ouvert;
+    $("f-ingr").classList.toggle("ouvert", fiche.ouvert);
+    b.setAttribute("aria-expanded", fiche.ouvert);
+  } else if (act === "f-moins" || act === "f-plus") {
+    fiche.pers = Math.min(30, Math.max(1, fiche.pers + (act === "f-plus" ? 1 : -1)));
+    const r = S.recettes.find((x) => x.id === fiche.id);
+    $("f-pers").textContent = fiche.pers + " pers.";
+    if (r) $("f-liste").innerHTML = listeIngr(r);
+  }
   else if (act === "ing-plus") {
     $("e-ing").insertAdjacentHTML("beforeend", ligneIng({ q: "", u: "g", nom: "", rayon: RAYONS[0] }));
     $("e-ing").lastElementChild.querySelector("input").focus();
@@ -568,6 +617,9 @@ document.addEventListener("change", (ev) => {
   if (t.id === "f-fichier" && t.files && t.files[0]) { ajouterPhoto(t.dataset.id, t.files[0]); return; }
   if (t.id === "repere") { L.repere = t.value; saveLocal(); rendre(); }
 });
+// La barre de recherche des recettes
+$("r-q").addEventListener("input", (ev) => { recherche = ev.target.value; rRecettes(); });
+
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Enter" && ev.target.id === "c-new") {
     ev.preventDefault();
@@ -610,4 +662,4 @@ if (installee) {
 }
 
 // Rend l'app installable et utilisable sans réseau
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

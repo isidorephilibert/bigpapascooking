@@ -6,7 +6,9 @@
 <title>Courses et menus</title>
 
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#d9483b">
+<!-- Couleur des barres du téléphone (heure en haut, boutons en bas) : celle du fond de l'app -->
+<meta name="theme-color" content="#fffdf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#28211b" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Courses">
@@ -135,9 +137,13 @@ textarea{min-height:180px;line-height:1.5;resize:vertical}
 h2.cat{margin:18px 2px 8px;font-size:15px;font-weight:800;color:var(--vert)}
 </style>
 <section id="p-recettes" hidden>
-  <button class="btn" data-act="rec-new" style="margin-bottom:14px">+ Nouvelle recette</button>
+  <div class="recherche">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <input id="r-q" type="search" placeholder="Chercher une recette, un ingrédient…" autocomplete="off" aria-label="Chercher une recette">
+  </div>
   <div class="chips" id="chips"></div>
   <div id="recs"></div>
+  <button class="fab" data-act="rec-new" aria-label="Nouvelle recette">+</button>
 </section>
 
 <style>
@@ -249,6 +255,57 @@ nav button.on svg{background:light-dark(#fde2dd,#4a2420)}
 .catl button{border-radius:14px;border-color:var(--line)}
 .pers button{border-color:var(--olive);color:var(--olive)}
 #ecran-connexion h1{color:var(--vert);font-weight:600}
+</style>
+<!-- Recettes : recherche, grille de photos, fiche -->
+<style id="recettes-v2">
+.recherche{position:relative;margin-bottom:12px}
+.recherche svg{position:absolute;left:17px;top:50%;transform:translateY(-50%);width:20px;height:20px;fill:none;stroke:var(--mute);stroke-width:2.2;stroke-linecap:round}
+.recherche input{padding-left:48px;border-radius:999px}
+#p-recettes{padding-bottom:70px}
+.grille{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.tuile{display:flex;flex-direction:column;padding:0;border:1px solid var(--line);border-radius:20px;background:var(--card);overflow:hidden;text-align:left;box-shadow:0 3px 0 var(--line)}
+.tuile:active{transform:scale(.98)}
+.tuile .vg{display:block;aspect-ratio:4/3;overflow:hidden}
+.tuile img{display:block;width:100%;height:100%;object-fit:cover}
+.sans-photo{display:grid;place-items:center;width:100%;height:100%;background-color:light-dark(var(--t),color-mix(in srgb,var(--t) 30%,#28211b));background-image:radial-gradient(#ffffff50 1.6px,transparent 1.6px);background-size:14px 14px}
+.sans-photo span{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:54px;line-height:1;color:light-dark(#3a2a1f8c,#f3e9dcb3)}
+.tuile .tx{display:block;padding:10px 12px 12px}
+.tuile b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:17px;line-height:1.2}
+.tuile small{display:block;margin-top:4px;color:var(--mute);font-size:13px}
+.fab{position:fixed;right:18px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:7;width:62px;height:62px;border-radius:50%;border:0;background:var(--vert);color:#fff;font-size:34px;line-height:1;font-weight:600;box-shadow:0 4px 0 var(--fonce),0 8px 22px #0003}
+.fab:active{transform:translateY(3px);box-shadow:0 1px 0 var(--fonce)}
+.feuille .grille{margin-bottom:6px}
+.fiche .haut{position:relative;margin:-18px -16px 16px}
+.fiche .haut .photo{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:28px 28px 0 0;margin:0}
+.fiche .haut .photo.sans-photo{display:grid;place-items:center;aspect-ratio:16/8;height:auto;background-color:light-dark(var(--t),color-mix(in srgb,var(--t) 30%,#28211b));background-image:radial-gradient(#ffffff50 1.6px,transparent 1.6px);background-size:14px 14px}
+.fiche .haut .sans-photo span{font-size:72px}
+header h1{padding-right:118px;font-size:clamp(26px,7.6vw,32px)}
+.rond{position:absolute;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:#fffdf8eb;color:#3a2a1f;font-weight:700;font-size:15px;box-shadow:0 2px 10px #0003;cursor:pointer}
+.fermer-x{top:14px;right:14px;width:44px;padding:0;justify-content:center;font-size:18px}
+.photo-btn{right:14px;bottom:14px}
+.photo-btn input{display:none}
+.photo-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.titre-fiche{font-size:30px;line-height:1.1;margin:0 0 10px}
+.fiche .meta{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 14px;color:var(--mute);font-size:15px}
+.pastille{background:var(--vertc);color:var(--olive);font-weight:700;font-size:13px;padding:4px 12px;border-radius:999px}
+.pres{margin:0 0 18px;font-size:17px;line-height:1.55}
+.fiche .actions{display:flex;gap:10px;margin-bottom:20px}
+.fiche .actions>*{width:auto;flex:1}
+.bloc{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px 0;margin-bottom:16px}
+.bloc-tete{display:flex;align-items:center;gap:10px}
+.bloc-titre{flex:1;display:flex;align-items:center;gap:12px;min-height:54px;padding:0;border:0;background:none;color:var(--ink);font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:21px;text-align:left}
+.bloc-titre small{color:var(--mute);font-size:15px;font-weight:500}
+.chevron{flex:none;width:11px;height:11px;border:solid var(--vert);border-width:0 3px 3px 0;transform:rotate(-45deg);transition:transform .2s}
+.bloc.ouvert .chevron{transform:rotate(45deg) translate(-2px,-2px)}
+.pers.mini{margin:0;gap:4px}
+.pers.mini button{width:40px;height:40px;font-size:20px}
+.pers.mini span{min-width:62px;text-align:center;font-size:15px}
+.fiche #f-liste{display:none;list-style:none;margin:2px 0 10px;padding:0;background:none;border:0;border-radius:0}
+.bloc.ouvert #f-liste{display:block}
+.fiche #f-liste li{display:block;padding:10px 2px;border-bottom:1px dashed var(--line);font-size:17px}
+.fiche #f-liste li:last-child{border-bottom:0}
+.fiche #f-liste li .q{color:var(--vert);font-weight:800;white-space:nowrap}
+.fiche h3.etapes-titre{margin:8px 0 10px;color:var(--ink);font-size:21px}
 </style>
 <div class="voile" id="voile" hidden><div class="feuille" id="feuille"></div></div>
 <div id="toast" hidden></div>
